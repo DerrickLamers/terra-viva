@@ -20,7 +20,6 @@ data "digitalocean_ssh_key" "default" {
 
 # ── Node definitions ─────────────────────────────────────
 locals {
-  # All possible nodes
   all_nodes = {
     new-york = {
       region = "nyc3"
@@ -54,14 +53,13 @@ locals {
     }
   }
 
-  # If new_york_tailscale_ip is provided, skip provisioning New York —
-  # it's already running as a standalone server
+  # If new_york_tailscale_ip is provided, skip provisioning New York
   nodes_to_provision = var.new_york_tailscale_ip != null ? { for k, v in local.all_nodes : k => v if k != "new-york" } : local.all_nodes
 
-  # COMPOSITOR_HOST injected into each node's .env:
-  # - Standalone New York: use the provided Tailscale IP directly (no manual update needed)
-  # - Terraform-managed New York: use public IP initially, swap for Tailscale IP after first boot
-  compositor_host = var.new_york_tailscale_ip != null ? var.new_york_tailscale_ip : try(digitalocean_droplet.nodes["new-york"].ipv4_address, "")
+  # Statically resolved from var — no resource dependency, no cycle
+  # When null, compositor_host is set to a placeholder and updated
+  # after apply once New York's public IP is known (Scenario B only)
+  compositor_host = coalesce(var.new_york_tailscale_ip, var.new_york_public_ip_override, "REPLACE_WITH_NEW_YORK_IP")
 }
 
 # ── Droplets ─────────────────────────────────────────────
@@ -85,11 +83,9 @@ resource "digitalocean_droplet" "nodes" {
       deploy_private_key = var.deploy_private_key
       deploy_public_key  = var.deploy_public_key
       tailscale_auth_key = var.tailscale_auth_key
-      # New York specific — only relevant when New York is provisioned by Terraform
       domain             = each.key == "new-york" ? var.domain : ""
       acme_email         = each.key == "new-york" ? var.acme_email : ""
       port               = each.key == "new-york" ? "3000" : ""
-      # All other nodes use the resolved compositor_host
       compositor_host    = each.key == "new-york" ? "" : local.compositor_host
     }
   )

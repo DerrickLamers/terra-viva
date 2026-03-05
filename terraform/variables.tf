@@ -33,7 +33,13 @@ variable "deploy_public_key" {
 }
 
 variable "new_york_tailscale_ip" {
-  description = "Tailscale IP of an existing standalone New York server (e.g. 100.x.x.x). If set, Terraform skips provisioning New York and injects this IP as COMPOSITOR_HOST on all other nodes. Leave unset to have Terraform provision New York."
+  description = "Tailscale IP of an existing standalone New York server (e.g. 100.x.x.x). If set, Terraform skips provisioning New York and uses this IP as COMPOSITOR_HOST on all other nodes. Leave unset to have Terraform provision New York."
+  type        = string
+  default     = null
+}
+
+variable "new_york_public_ip_override" {
+  description = "Scenario B only — after first apply, set this to New York's provisioned public IP so other nodes get the correct COMPOSITOR_HOST if they are ever reprovisioned. Leave null on first apply."
   type        = string
   default     = null
 }

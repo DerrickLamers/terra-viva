@@ -60,12 +60,12 @@ write_files:
       port     = ssh
       logpath  = %(sshd_log)s
 
-  # ── Deploy key (read-only access to private repo) ────────
+  # ── Deploy key — base64 encoded to avoid YAML special char issues ──
   - path: /home/terra/.ssh/terra_viva_deploy
     permissions: '0600'
     owner: terra:terra
-    content: |
-      ${indent(6, deploy_private_key)}
+    encoding: b64
+    content: ${base64encode(deploy_private_key)}
 
   - path: /home/terra/.ssh/terra_viva_deploy.pub
     permissions: '0644'
@@ -110,7 +110,6 @@ runcmd:
   - curl -fsSL https://tailscale.com/install.sh | sh
   - systemctl enable tailscaled
   - systemctl start tailscaled
-  # Join tailnet with auth key — hostname matches droplet name
   - tailscale up --authkey=${tailscale_auth_key} --hostname=terra-viva-${node_name}
 
   # ── Start fail2ban ───────────────────────────────────────
@@ -122,9 +121,6 @@ runcmd:
   - chown -R terra:terra /opt/terra-viva
 
   # ── Write .env for this node ─────────────────────────────
-  # Note: compositor_host uses public IP at provision time.
-  # After first boot, update to Tailscale IP (100.x.x.x) for
-  # fully private Redis traffic — see DEPLOYMENT-TERRAFORM.md
   - |
     %{ if node_name == "new-york" ~}
     cat > /opt/terra-viva/nodes/${node_name}/.env << 'EOF'
@@ -151,11 +147,10 @@ runcmd:
   - ufw allow 80/tcp
   - ufw allow 443/tcp
   %{ endif ~}
-  # Allow Tailscale
   - ufw allow in on tailscale0
   - ufw allow 41641/udp
 
 final_message: |
   Terra Viva node '${node_name}' (${role}) is up after $UPTIME seconds.
-  Login: ssh terra@<tailscale-ip>  or  ssh terra@<public-ip>
-  Tailscale IP: run 'tailscale ip' to find this node's private IP
+  Login: ssh terra@<tailscale-ip>
+  Run 'tailscale ip' on the node to find its Tailscale IP.

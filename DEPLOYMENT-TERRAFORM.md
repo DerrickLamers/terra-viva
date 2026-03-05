@@ -21,7 +21,12 @@ Node 6 — San Francisco  → Seismic Activity daemon
 
 ## Prerequisites
 
-- A DigitalOcean account with an API token
+- A DigitalOcean account with an API token with the following permissions:
+  - Droplets — read/write
+  - SSH Keys — read
+  - Projects — read/write
+  - Firewalls — read/write
+  - Tags — read/write
 - An SSH key uploaded to your DigitalOcean account (Settings → Security)
 - A domain name you can point to the New York droplet
 - Terraform installed locally
@@ -127,36 +132,60 @@ Leave `new_york_tailscale_ip` commented out. Terraform provisions all 6 nodes. A
 
 ---
 
-## Step 5: Point your domain
+## Step 5: Set up New York (Scenario A only)
 
-Before running Terraform, create an A record pointing your domain to the New
-York droplet IP. Since the IP doesn't exist yet, you'll need to run Terraform
-once to get the IP, then update your DNS, then wait for propagation.
+**If using a standalone New York**, bring it up before running Terraform. The other 5 nodes will try to connect to Redis immediately on boot — if New York isn't ready they'll sit in a restart loop until it is.
 
-**First run — get the IP:**
+```bash
+ssh terra@<new-york-tailscale-ip>
+git clone git@github.com:you/terra-viva.git /opt/terra-viva
+cd /opt/terra-viva/nodes/new-york
+cp .env.example .env
+nano .env                          # fill in REDIS_PASSWORD, PORT, DOMAIN, ACME_EMAIL
+docker compose up -d --build
+docker compose ps                  # verify all 4 containers are running
+```
+
+Once New York is up and Redis is accepting connections, proceed to Step 6.
+
+**If Terraform is provisioning New York (Scenario B)**, skip this step — Terraform handles everything.
+
+---
+
+## Step 6: Point your domain
+
+Create an A record pointing your domain to the New York droplet IP.
+
+- **Scenario A** — you already know New York's IP, set the A record now and wait for DNS to propagate before running Terraform
+- **Scenario B** — run `terraform apply` once first to get the IP from the `new_york_ip` output, then set the A record
+
+```bash
+# Verify DNS has propagated
+dig your-domain.com
+```
+
+---
+
+## Step 7: Run Terraform
+
 ```bash
 terraform init
 terraform apply
 ```
 
-Note the `new_york_ip` output, then set your domain's A record to that IP.
-
 ---
 
-## Step 6: Verify DNS and confirm everything is running
+## Step 8: Verify everything is running
 
 Cloud-init runs in the background on each droplet after first boot. Give it
 ~5 minutes to install Docker, clone the repo, and start the containers.
 
 ```bash
 # Check cloud-init progress on any droplet
-ssh terra@<droplet-ip> "tail -f /var/log/cloud-init-output.log"
+ssh terra@<droplet-tailscale-ip> "tail -f /var/log/cloud-init-output.log"
 
-# Once containers are up, check Node 1
-ssh terra@<new-york-ip> "cd /opt/terra-viva/nodes/new-york && docker compose ps"
-
-# Check any other node
-ssh terra@<amsterdam-ip> "cd /opt/terra-viva/nodes/amsterdam && docker compose ps"
+# Check containers on any node
+ssh terra@<droplet-tailscale-ip> "cd /opt/terra-viva/nodes/<node> && docker compose ps"
 ```
 
 Once DNS has propagated, your site will be live at `https://your-domain.com`

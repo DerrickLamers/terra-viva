@@ -24,7 +24,9 @@ acme_email         = "you@example.com"
 new_york_tailscale_ip = "100.x.x.x"
 
 # Option B: Let Terraform provision New York
-# Comment out new_york_tailscale_ip entirely — Terraform provisions
-# all 6 nodes. After first boot, manually update COMPOSITOR_HOST
-# on each node to New York's Tailscale IP (see DEPLOYMENT-TERRAFORM.md)
-# new_york_tailscale_ip = null
+# Comment out new_york_tailscale_ip entirely — Terraform provisions all 6 nodes.
+# On first apply leave new_york_public_ip_override as null.
+# After apply, set new_york_public_ip_override to New York's public IP
+# so other nodes get the correct COMPOSITOR_HOST if ever reprovisioned.
+# new_york_tailscale_ip       = null
+# new_york_public_ip_override = null   # set to New York's public IP after first apply

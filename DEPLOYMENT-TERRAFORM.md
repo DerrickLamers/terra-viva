@@ -84,18 +84,19 @@ After `terraform apply`, all 6 nodes will appear in your Tailscale dashboard as:
 - `terra-viva-sydney`
 - `terra-viva-san-francisco`
 
-**Updating COMPOSITOR_HOST to use Tailscale IPs:**
+**Scenario A (standalone New York):** No action needed — Terraform injected your Tailscale IP directly into each node's `.env` at boot. Redis traffic is already private.
 
-At provision time, `COMPOSITOR_HOST` is set to New York's public IP since Tailscale isn't running yet. Once all nodes are up and in your tailnet, update each node's `.env` to use New York's Tailscale IP instead for fully private Redis traffic:
+**Scenario B (Terraform-managed New York):** At provision time `COMPOSITOR_HOST` is set to New York's public IP since Tailscale hasn't joined yet. Once all nodes are up, update each node to use New York's Tailscale IP instead:
 
 ```bash
-# Find New York's Tailscale IP from your Tailscale dashboard
-# or SSH in and run:
-ssh terra@<new-york-public-ip> "tailscale ip"
+# Find New York's Tailscale IP
+ssh terra@<new-york-tailscale-or-public-ip> "tailscale ip"
 
-# Then on each other node update the .env
-ssh terra@<node-ip> "sed -i 's/COMPOSITOR_HOST=.*/COMPOSITOR_HOST=100.x.x.x/' /opt/terra-viva/nodes/<node>/.env"
-ssh terra@<node-ip> "cd /opt/terra-viva/nodes/<node> && docker compose up -d"
+# Update each other node's .env and restart
+for node in amsterdam singapore bangalore sydney san-francisco; do
+  ssh terra@<$node-ip> "sed -i 's/COMPOSITOR_HOST=.*/COMPOSITOR_HOST=100.x.x.x/' /opt/terra-viva/nodes/$node/.env"
+  ssh terra@<$node-ip> "cd /opt/terra-viva/nodes/$node && docker compose up -d"
+done
 ```
 
 ---

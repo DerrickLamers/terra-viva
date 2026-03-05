@@ -1,0 +1,56 @@
+# nodes/new-york/docker-compose.yml
+# Node 1 — New York
+# Runs: Redis, Compositor, Terrain daemon
+
+services:
+
+  redis:
+    image: redis:7-alpine
+    container_name: terra-redis
+    restart: unless-stopped
+    command: redis-server --requirepass ${REDIS_PASSWORD} --bind 0.0.0.0
+    ports:
+      - "6379:6379"       # expose to other droplets (lock down via firewall)
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  compositor:
+    build:
+      context: ../../
+      dockerfile: compositor/Dockerfile
+    container_name: terra-compositor
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - COMPOSITOR_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - PORT=3000
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  terrain:
+    build:
+      context: ../../
+      dockerfile: Dockerfile
+      args:
+        NODE_NAME: new-york
+    container_name: terra-node-newyork
+    restart: unless-stopped
+    environment:
+      - COMPOSITOR_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  redis-data:

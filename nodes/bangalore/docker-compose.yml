@@ -1,0 +1,18 @@
+# nodes/bangalore/docker-compose.yml
+# Node 4 — Bangalore
+# Runs: Lighting & Color daemon
+
+services:
+
+  lighting:
+    build:
+      context: ../../
+      dockerfile: Dockerfile
+      args:
+        NODE_NAME: bangalore
+    container_name: terra-node-bangalore
+    restart: unless-stopped
+    environment:
+      - COMPOSITOR_HOST=${COMPOSITOR_HOST}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}

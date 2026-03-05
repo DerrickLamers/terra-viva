@@ -1,0 +1,18 @@
+# nodes/sydney/docker-compose.yml
+# Node 5 — Sydney
+# Runs: Aurora & Atmosphere daemon
+
+services:
+
+  aurora:
+    build:
+      context: ../../
+      dockerfile: Dockerfile
+      args:
+        NODE_NAME: sydney
+    container_name: terra-node-sydney
+    restart: unless-stopped
+    environment:
+      - COMPOSITOR_HOST=${COMPOSITOR_HOST}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}

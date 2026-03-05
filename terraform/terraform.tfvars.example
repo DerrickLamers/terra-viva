@@ -1,0 +1,30 @@
+# terraform/terraform.tfvars.example
+# Copy to terraform.tfvars and fill in your values
+# Never commit terraform.tfvars to git — it contains secrets
+
+do_token           = "your_digitalocean_api_token"
+ssh_key_name       = "your_ssh_key_name"        # must match name in DO dashboard
+ssh_public_key     = "ssh-ed25519 AAAA... you@example.com"  # contents of ~/.ssh/id_ed25519.pub
+repo_url           = "git@github.com:you/terra-viva.git"    # SSH URL for private repo
+deploy_private_key = <<EOT
+-----BEGIN OPENSSH PRIVATE KEY-----
+(contents of ~/.ssh/terra_viva_deploy)
+-----END OPENSSH PRIVATE KEY-----
+EOT
+deploy_public_key  = "ssh-ed25519 AAAA... terra-viva-deploy"  # contents of ~/.ssh/terra_viva_deploy.pub
+tailscale_auth_key = "tskey-auth-..."           # generate at https://login.tailscale.com/admin/settings/keys
+redis_password     = "a_strong_random_password"
+domain             = "terra-viva.yourdomain.com"
+acme_email         = "you@example.com"
+
+# ── New York ─────────────────────────────────────────────
+# Option A: Standalone New York (already running, has Tailscale)
+# Terraform will provision only the other 5 nodes and use this
+# Tailscale IP as COMPOSITOR_HOST on all of them.
+new_york_tailscale_ip = "100.x.x.x"
+
+# Option B: Let Terraform provision New York
+# Comment out new_york_tailscale_ip entirely — Terraform provisions
+# all 6 nodes. After first boot, manually update COMPOSITOR_HOST
+# on each node to New York's Tailscale IP (see DEPLOYMENT-TERRAFORM.md)
+# new_york_tailscale_ip = null

@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terra Viva</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Share+Tech+Mono&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #000;
+      overflow: hidden;
+      font-family: 'Cormorant Garamond', serif;
+      color: #fff;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+    }
+
+    #ui-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* Title */
+    #title {
+      position: absolute;
+      top: 32px;
+      left: 40px;
+      font-size: 13px;
+      font-family: 'Share Tech Mono', monospace;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.5);
+    }
+    #title span {
+      display: block;
+      font-size: 28px;
+      font-family: 'Cormorant Garamond', serif;
+      font-style: italic;
+      font-weight: 300;
+      letter-spacing: 0.15em;
+      color: rgba(255,255,255,0.85);
+      margin-top: 4px;
+    }
+
+    /* Node health panel */
+    #node-panel {
+      position: absolute;
+      bottom: 32px;
+      left: 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .node-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      color: rgba(255,255,255,0.5);
+      letter-spacing: 0.05em;
+    }
+
+    .node-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      transition: background 0.5s;
+    }
+    .node-dot.healthy  { background: #00ff88; box-shadow: 0 0 6px #00ff88; }
+    .node-dot.delayed  { background: #ffcc00; box-shadow: 0 0 6px #ffcc00; }
+    .node-dot.lagging  { background: #ff8800; box-shadow: 0 0 6px #ff8800; }
+    .node-dot.degraded { background: #ff3300; box-shadow: 0 0 6px #ff3300; }
+    .node-dot.lost     { background: #880000; }
+    .node-dot.offline  { background: #333; }
+
+    .node-latency { color: rgba(255,255,255,0.3); margin-left: 4px; }
+
+    /* Seismic alert */
+    #seismic-alert {
+      position: absolute;
+      top: 32px;
+      right: 40px;
+      text-align: right;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: rgba(255,100,60,0);
+      transition: color 1s;
+    }
+    #seismic-alert.active { color: rgba(255,100,60,0.9); }
+
+    /* Weather info */
+    #weather-info {
+      position: absolute;
+      bottom: 32px;
+      right: 40px;
+      text-align: right;
+      font-size: 13px;
+      color: rgba(255,255,255,0.35);
+      font-style: italic;
+      line-height: 1.8;
+    }
+
+    /* Connection status */
+    #connection {
+      position: absolute;
+      top: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      color: rgba(255,255,255,0.2);
+      text-transform: uppercase;
+    }
+
+    /* Loading screen */
+    #loading {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      transition: opacity 1.5s;
+    }
+    #loading.fade-out { opacity: 0; pointer-events: none; }
+    #loading h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-style: italic;
+      font-weight: 300;
+      font-size: 48px;
+      letter-spacing: 0.2em;
+      color: rgba(255,255,255,0.8);
+      margin-bottom: 16px;
+    }
+    #loading p {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.3em;
+      color: rgba(255,255,255,0.3);
+      text-transform: uppercase;
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading">
+  <h1>Terra Viva</h1>
+  <p>Connecting to the world...</p>
+</div>
+
+<div id="canvas-container"></div>
+
+<div id="ui-overlay">
+  <div id="title">
+    A distributed earth
+    <span>Terra Viva</span>
+  </div>
+
+  <div id="connection">● live</div>
+
+  <div id="node-panel">
+    <!-- populated by JS -->
+  </div>
+
+  <div id="seismic-alert"></div>
+
+  <div id="weather-info">
+    <!-- populated by JS -->
+  </div>
+</div>
+
+<!-- Three.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!-- Socket.io -->
+<script src="/socket.io/socket.io.js"></script>
+
+<script>
+// ─────────────────────────────────────────
+//  TERRA VIVA — Three.js Scene
+// ─────────────────────────────────────────
+
+const NODE_IDS = [
+  { id: 'new-york',      label: 'New York',      role: 'Terrain' },
+  { id: 'amsterdam',     label: 'Amsterdam',      role: 'Sky' },
+  { id: 'singapore',     label: 'Singapore',      role: 'Weather' },
+  { id: 'sao-paulo',     label: 'São Paulo',      role: 'Lighting' },
+  { id: 'sydney',        label: 'Sydney',         role: 'Aurora' },
+  { id: 'san-francisco', label: 'San Francisco',  role: 'Seismic' },
+];
+
+// ── Three.js setup ──
+const container = document.getElementById('canvas-container');
+const renderer  = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+container.appendChild(renderer.domElement);
+
+const scene  = new THREE.Scene();
+scene.fog    = new THREE.FogExp2(0x87ceeb, 0.04);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(0, 4, 8);
+camera.lookAt(0, 0, 0);
+
+// ── Lights ──
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(0xffd700, 1.0);
+sunLight.position.set(5, 10, 5);
+sunLight.castShadow = true;
+scene.add(sunLight);
+
+// ── Terrain ──
+const GRID = 32;
+const terrainGeo = new THREE.PlaneGeometry(10, 10, GRID - 1, GRID - 1);
+terrainGeo.rotateX(-Math.PI / 2);
+const terrainMat = new THREE.MeshLambertMaterial({
+  color: 0x4a7c2f,
+  wireframe: false,
+});
+const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+terrain.receiveShadow = true;
+scene.add(terrain);
+
+// ── Water plane ──
+const waterGeo = new THREE.PlaneGeometry(10, 10);
+waterGeo.rotateX(-Math.PI / 2);
+const waterMat = new THREE.MeshLambertMaterial({
+  color: 0x1a6699,
+  transparent: true,
+  opacity: 0.7,
+});
+const water = new THREE.Mesh(waterGeo, waterMat);
+water.position.y = 0.05;
+scene.add(water);
+
+// ── Rain particles ──
+const RAIN_COUNT = 3000;
+const rainGeo = new THREE.BufferGeometry();
+const rainPositions = new Float32Array(RAIN_COUNT * 3);
+for (let i = 0; i < RAIN_COUNT; i++) {
+  rainPositions[i * 3]     = (Math.random() - 0.5) * 12;
+  rainPositions[i * 3 + 1] = Math.random() * 8;
+  rainPositions[i * 3 + 2] = (Math.random() - 0.5) * 12;
+}
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+const rainMat = new THREE.PointsMaterial({ color: 0xaaddff, size: 0.03, transparent: true, opacity: 0 });
+const rain = new THREE.Points(rainGeo, rainMat);
+scene.add(rain);
+
+// ── Aurora ribbons ──
+const auroraGroup = new THREE.Group();
+scene.add(auroraGroup);
+
+// ── Shockwave rings ──
+const shockwaveGroup = new THREE.Group();
+scene.add(shockwaveGroup);
+const activeRings = new Map();
+
+// ── Scene state (last received) ──
+let currentScene = null;
+
+// ── Apply terrain heightmap ──
+function applyHeightmap(heightmap) {
+  if (!heightmap) return;
+  const positions = terrainGeo.attributes.position;
+  let idx = 0;
+  for (let z = 0; z < GRID; z++) {
+    for (let x = 0; x < GRID; x++) {
+      const h = heightmap[z] ? (heightmap[z][x] || 0) : 0;
+      positions.setY(idx, h * 2);
+      idx++;
+    }
+  }
+  positions.needsUpdate = true;
+  terrainGeo.computeVertexNormals();
+}
+
+// ── Apply water level ──
+function applyWater(waterLevel) {
+  water.position.y = (waterLevel || 0.05) * 2;
+  waterMat.opacity = 0.5 + (waterLevel || 0) * 0.5;
+}
+
+// ── Apply sky ──
+function applySky(sky) {
+  if (!sky) return;
+  const col = sky.skyColors;
+  if (col && col.horizon) {
+    try {
+      scene.background = new THREE.Color(col.horizon);
+      scene.fog.color  = new THREE.Color(col.horizon);
+    } catch(e) {}
+  }
+  sunLight.position.set(
+    Math.cos((sky.sunAngle * Math.PI) / 180) * 10,
+    sky.sunIntensity * 12,
+    5
+  );
+  sunLight.intensity = sky.sunIntensity * 1.5;
+  ambientLight.intensity = sky.isNight ? 0.05 : 0.2 + sky.sunIntensity * 0.3;
+}
+
+// ── Apply weather (rain) ──
+function applyWeather(weather) {
+  if (!weather) return;
+  const intensity = weather.rain ? weather.rain.intensity : 0;
+  rainMat.opacity = intensity * 0.7;
+
+  // Drift rain particles
+  const pos = rainGeo.attributes.position;
+  const drift = weather.rain ? weather.rain.drift : { x: 0, z: 0 };
+  for (let i = 0; i < RAIN_COUNT; i++) {
+    pos.setY(i, pos.getY(i) - (weather.rain ? weather.rain.speed : 0.02));
+    pos.setX(i, pos.getX(i) + drift.x * 0.1);
+    if (pos.getY(i) < 0) {
+      pos.setY(i, 8);
+      pos.setX(i, (Math.random() - 0.5) * 12);
+      pos.setZ(i, (Math.random() - 0.5) * 12);
+    }
+  }
+  pos.needsUpdate = true;
+}
+
+// ── Apply lighting & color ──
+function applyLighting(lighting) {
+  if (!lighting) return;
+  const l = lighting.lighting;
+  if (l) {
+    ambientLight.intensity = l.ambientIntensity;
+    scene.fog.density = 0.02 + l.fogDensity * 0.08;
+    if (l.lightDirection) {
+      sunLight.position.set(l.lightDirection.x * 10, l.lightDirection.y * 10, 5);
+    }
+  }
+  const c = lighting.color;
+  if (c && c.terrainPalette) {
+    try {
+      terrainMat.color = new THREE.Color(c.terrainPalette.mid);
+    } catch(e) {}
+  }
+}
+
+// ── Apply aurora ──
+function applyAurora(aurora) {
+  // Clear old ribbons
+  while (auroraGroup.children.length) auroraGroup.remove(auroraGroup.children[0]);
+  if (!aurora || !aurora.aurora || !aurora.aurora.streams) return;
+
+  aurora.aurora.streams.forEach(stream => {
+    const points = [];
+    const segments = 20;
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const x = stream.startX + (stream.endX - stream.startX) * t + Math.sin(t * Math.PI * 3 + aurora.aurora.phase) * stream.waveAmp;
+      const y = stream.height + Math.sin(t * Math.PI) * 0.5;
+      const z = stream.startZ + (stream.endZ - stream.startZ) * t;
+      points.push(new THREE.Vector3(x * 5, y * 6 + 6, z * 5));
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints(points);
+    try {
+      const mat = new THREE.LineBasicMaterial({
+        color: new THREE.Color(stream.color),
+        transparent: true,
+        opacity: stream.alpha * 0.6,
+      });
+      auroraGroup.add(new THREE.Line(geo, mat));
+    } catch(e) {}
+  });
+}
+
+// ── Apply seismic shockwaves ──
+function applySeismic(seismic) {
+  if (!seismic || !seismic.shockwaves) return;
+
+  // Add new rings
+  seismic.shockwaves.forEach(sw => {
+    if (!activeRings.has(sw.quakeId)) {
+      const geo = new THREE.RingGeometry(0.01, 0.05, 32);
+      geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xff4400,
+        transparent: true,
+        opacity: sw.intensity * 0.8,
+        side: THREE.DoubleSide,
+      });
+      const ring = new THREE.Mesh(geo, mat);
+      ring.position.set(sw.originX * 5, 0.1, sw.originZ * 5);
+      shockwaveGroup.add(ring);
+      activeRings.set(sw.quakeId, { mesh: ring, data: sw });
+    }
+  });
+
+  // Update existing rings
+  activeRings.forEach((entry, id) => {
+    const sw = seismic.shockwaves.find(s => s.quakeId === id);
+    if (!sw) {
+      shockwaveGroup.remove(entry.mesh);
+      activeRings.delete(id);
+    } else {
+      const scale = sw.radius * 5;
+      entry.mesh.scale.set(scale, scale, scale);
+      entry.mesh.material.opacity = sw.intensity * (1 - sw.radius / sw.maxRadius) * 0.8;
+    }
+  });
+
+  // Seismic alert UI
+  const alert = document.getElementById('seismic-alert');
+  if (seismic.alertLevel === 'active' && seismic.biggestRecent) {
+    alert.textContent = `⚠ M${seismic.biggestRecent.magnitude} ${seismic.biggestRecent.place}`;
+    alert.className = 'active';
+  } else {
+    alert.className = '';
+  }
+}
+
+// ── Apply latency shimmer (node health) ──
+function applyLatencyEffects(nodeHealth) {
+  if (!nodeHealth) return;
+
+  const sydney = nodeHealth['sydney'];
+  const sf     = nodeHealth['san-francisco'];
+
+  // Sydney shimmer → aurora flicker
+  if (sydney && auroraGroup.children.length) {
+    auroraGroup.children.forEach(line => {
+      line.material.opacity *= (1 - sydney.shimmer * 0.3 * Math.random());
+    });
+  }
+
+  // SF degradation → terrain shimmer
+  if (sf && sf.shimmer > 0.3) {
+    const noise = sf.shimmer * 0.05;
+    const pos   = terrainGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      pos.setY(i, pos.getY(i) + (Math.random() - 0.5) * noise);
+    }
+    pos.needsUpdate = true;
+  }
+}
+
+// ── Update node health UI ──
+function updateNodePanel(nodeHealth) {
+  if (!nodeHealth) return;
+  const panel = document.getElementById('node-panel');
+  panel.innerHTML = NODE_IDS.map(({ id, label, role }) => {
+    const h = nodeHealth[id] || {};
+    const status  = h.status || 'offline';
+    const latency = h.latencyMs != null ? `${h.latencyMs}ms` : '—';
+    return `
+      <div class="node-row">
+        <div class="node-dot ${status}"></div>
+        <span>${label}</span>
+        <span style="opacity:0.4">${role}</span>
+        <span class="node-latency">${latency}</span>
+      </div>`;
+  }).join('');
+}
+
+// ── Update weather info UI ──
+function updateWeatherInfo(scene) {
+  const info = document.getElementById('weather-info');
+  const lines = [];
+
+  if (scene.terrain?.weather) {
+    const w = scene.terrain.weather;
+    lines.push(`New York ${w.temperature}°C`);
+  }
+  if (scene.weather?.weather) {
+    const w = scene.weather.weather;
+    lines.push(`Singapore ${w.temperature}°C · ${w.windSpeed}km/h wind`);
+  }
+  if (scene.seismic?.recentQuakeCount != null) {
+    lines.push(`${scene.seismic.recentQuakeCount} quakes near SF (24h)`);
+  }
+  if (scene.aurora?.aurora?.kpIndex != null) {
+    lines.push(`Kp index ${scene.aurora.aurora.kpIndex}`);
+  }
+
+  info.innerHTML = lines.join('<br>');
+}
+
+// ── Main scene update ──
+function updateScene(sceneData) {
+  currentScene = sceneData;
+
+  if (sceneData.terrain) {
+    applyHeightmap(sceneData.terrain.heightmap);
+    applyWater(sceneData.terrain.waterLevel);
+  }
+  if (sceneData.sky)      applySky(sceneData.sky);
+  if (sceneData.weather)  applyWeather(sceneData.weather);
+  if (sceneData.lighting) applyLighting(sceneData.lighting);
+  if (sceneData.aurora)   applyAurora(sceneData.aurora);
+  if (sceneData.seismic)  applySeismic(sceneData.seismic);
+
+  applyLatencyEffects(sceneData.nodeHealth);
+  updateNodePanel(sceneData.nodeHealth);
+  updateWeatherInfo(sceneData);
+}
+
+// ── Camera gentle orbit ──
+let cameraAngle = 0;
+function animateCamera() {
+  cameraAngle += 0.0003;
+  camera.position.x = Math.sin(cameraAngle) * 8;
+  camera.position.z = Math.cos(cameraAngle) * 8;
+  camera.position.y = 4 + Math.sin(cameraAngle * 0.3) * 0.5;
+  camera.lookAt(0, 0.5, 0);
+}
+
+// ── Render loop ──
+function animate() {
+  requestAnimationFrame(animate);
+  animateCamera();
+  if (currentScene?.weather) applyWeather(currentScene.weather); // animate rain every frame
+  renderer.render(scene, camera);
+}
+animate();
+
+// ── Socket.io connection ──
+const socket = io();
+
+socket.on('connect', () => {
+  document.getElementById('connection').textContent = '● live';
+  // Fade out loading screen on first scene
+  socket.once('scene', () => {
+    setTimeout(() => {
+      document.getElementById('loading').classList.add('fade-out');
+      setTimeout(() => document.getElementById('loading').remove(), 1600);
+    }, 500);
+  });
+});
+
+socket.on('disconnect', () => {
+  document.getElementById('connection').textContent = '○ reconnecting';
+});
+
+socket.on('scene', updateScene);
+
+// ── Resize ──
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>

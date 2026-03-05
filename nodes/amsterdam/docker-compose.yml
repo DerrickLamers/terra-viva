@@ -1,0 +1,18 @@
+# nodes/amsterdam/docker-compose.yml
+# Node 2 — Amsterdam
+# Runs: Sky & Clouds daemon
+
+services:
+
+  sky:
+    build:
+      context: ../../
+      dockerfile: Dockerfile
+      args:
+        NODE_NAME: amsterdam
+    container_name: terra-node-amsterdam
+    restart: unless-stopped
+    environment:
+      - COMPOSITOR_HOST=${COMPOSITOR_HOST}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}

@@ -1,0 +1,18 @@
+# nodes/san-francisco/docker-compose.yml
+# Node 6 — San Francisco
+# Runs: Seismic & Tectonic daemon
+
+services:
+
+  seismic:
+    build:
+      context: ../../
+      dockerfile: Dockerfile
+      args:
+        NODE_NAME: san-francisco
+    container_name: terra-node-sanfrancisco
+    restart: unless-stopped
+    environment:
+      - COMPOSITOR_HOST=${COMPOSITOR_HOST}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}

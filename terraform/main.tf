@@ -56,16 +56,12 @@ locals {
 
   # If new_york_tailscale_ip is provided, skip provisioning New York —
   # it's already running as a standalone server
-  nodes_to_provision = var.new_york_tailscale_ip != null
-    ? { for k, v in local.all_nodes : k => v if k != "new-york" }
-    : local.all_nodes
+  nodes_to_provision = var.new_york_tailscale_ip != null ? { for k, v in local.all_nodes : k => v if k != "new-york" } : local.all_nodes
 
   # COMPOSITOR_HOST injected into each node's .env:
   # - Standalone New York: use the provided Tailscale IP directly (no manual update needed)
   # - Terraform-managed New York: use public IP initially, swap for Tailscale IP after first boot
-  compositor_host = var.new_york_tailscale_ip != null
-    ? var.new_york_tailscale_ip
-    : try(digitalocean_droplet.nodes["new-york"].ipv4_address, "")
+  compositor_host = var.new_york_tailscale_ip != null ? var.new_york_tailscale_ip : try(digitalocean_droplet.nodes["new-york"].ipv4_address, "")
 }
 
 # ── Droplets ─────────────────────────────────────────────
